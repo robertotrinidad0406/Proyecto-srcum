@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { ModulesController } from './modules/modules.controller.js';
+import { AuthController } from './auth/auth.controller.js';
+import { AuthService } from './auth/auth.service.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -16,7 +19,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'proyecto-scrum',
     }),
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [AppController, ModulesController, AuthController],
+  providers: [AppService, AuthService],
 })
 export class AppModule {}
