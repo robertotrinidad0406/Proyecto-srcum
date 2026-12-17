@@ -1,0 +1,365 @@
+01-Descripción
+
+a-Como equipo de desarrollo, queremos un repositorio compartido y un backlog repartido, para trabajar en paralelo sin pisarnos.
+
+b-Existe un repositorio en GitHub con todos los integrantes como colaboradores.
+
+c-main es la rama estable y nadie sube cambios directamente a ella.
+
+d-Cada historia de este tablero tiene un responsable asignado.
+
+e-La convención de ramas y de mensajes de commit está escrita en el README.
+
+02Descripción
+Como equipo de desarrollo, queremos un modelo relacional acordado antes de programar, para que todos los módulos encajen entre sí.
+
+a-Existe un Diagrama Entidad-Relación con Usuarios, Categorías, Tareas y Comentarios, con llaves primarias, foráneas y cardinalidad.
+
+b-El diagrama deja claro quién creó cada ticket, a qué agente está asignado, a qué categoría pertenece y quién escribió cada comentario.
+
+c-El rol, el estado y la prioridad tienen un conjunto cerrado de valores, no texto libre.
+
+d-El esquema se aplica con una migración del ORM elegido (Prisma o TypeORM) sobre una base PostgreSQL vacía.
+
+03-Como empleado, quiero crear mi cuenta, para poder reportar incidencias.
+
+a-Puedo registrarme con mis datos y mi usuario queda creado.
+
+b-Mi contraseña no se guarda en texto plano y nunca aparece en ninguna respuesta.
+
+c-Si el correo ya está registrado, recibo un error claro.
+
+d-Si envío datos inválidos o incompletos, la API los rechaza antes de llegar a la base de datos.
+
+04-Como usuario registrado, quiero iniciar sesión con mi correo y contraseña, para acceder a las funciones protegidas.
+Con credenciales correctas recibo un JWT.
+
+a-Con credenciales incorrectas recibo un error que no indica si falló el correo o la contraseña.
+
+b-El secreto del JWT está en variables de entorno, no en el código.
+
+05-Como usuario autenticado, quiero ver mis propios datos, para confirmar con qué cuenta y con qué rol estoy trabajando.
+
+a-Con un JWT válido obtengo mis datos, incluido mi rol.
+
+b-Sin token, o con un token inválido, la petición se rechaza.
+
+c-La respuesta no incluye la contraseña.
+
+06-Como administrador, quiero que cada acción esté limitada a los roles que corresponden, para que nadie haga lo que no le toca.
+
+a-La restricción por rol se aplica con Guards que leen el rol del usuario autenticado.
+
+b-Sin token, la API responde "no autorizado"; con un token válido pero sin el rol necesario, responde "prohibido".
+
+c-Ningún controlador ni servicio repite a mano la comprobación del rol.
+
+d-Existen usuarios de prueba con los roles ADMIN, AGENTE y EMPLEADO.
+
+07-Como administrador, quiero listar los usuarios y filtrarlos por rol, para saber con qué agentes cuento.
+Solo ADMIN y AGENTE pueden ver el listado de usuarios.
+
+a-El listado se puede filtrar por rol.
+
+b-El listado no expone contraseñas.
+
+c-El equipo documentó quién puede crear usuarios ADMIN o AGENTE. Un empleado no puede asignarse un rol interno a sí mismo.
+
+08-Como empleado, quiero ver las categorías disponibles, para clasificar bien mi incidencia.
+
+a-Cualquier usuario autenticado puede listar las categorías y consultar una por su ID.
+
+b-Consultar una categoría que no existe devuelve un 404, no un error 500.
+
+c-La base de datos tiene al menos tres categorías de prueba (por ejemplo: Hardware, Accesos, Redes).
+
+09-Como agente o administrador, quiero crear, editar y eliminar categorías, para mantener el catálogo al día.
+
+a-Solo ADMIN y AGENTE pueden crear, editar y eliminar categorías; un empleado que lo intenta recibe un error de permisos.
+
+b-No puede haber dos categorías con el mismo nombre.
+
+c-El equipo decidió qué pasa al eliminar una categoría que tiene tickets asociados, y ningún ticket queda apuntando a una categoría inexistente.
+
+
+10-Como empleado, quiero crear un ticket con título, descripción, prioridad y categoría, para que el equipo de soporte atienda mi problema.
+
+a-El creador del ticket se toma del token, nunca del cuerpo de la petición.
+
+b-Todo ticket nuevo nace en estado Abierto, sin importar lo que se envíe.
+
+c-No se puede crear un ticket con una categoría inexistente ni con una prioridad fuera de los valores permitidos.
+
+12-Como agente o administrador, quiero ver todos los tickets del sistema, para organizar el trabajo de soporte.
+
+a-ADMIN y AGENTE reciben todos los tickets al listar.
+
+b-Pueden consultar cualquier ticket por su ID.
+
+c-Cada ticket muestra su categoría, quién lo creó y a qué agente está asignado, si lo está.
+
+13-Como agente, quiero actualizar el estado de un ticket, para reflejar en qué punto está la atención.
+
+a-Los estados posibles son Abierto, En Proceso, Resuelto y Cerrado.
+
+b-El equipo documentó quién puede cambiar el estado y qué transiciones no están permitidas (por ejemplo, reabrir un ticket cerrado).
+
+c-La API rechaza las transiciones no permitidas con un error claro.
+
+14-Como administrador, quiero asignar un ticket a un agente, para que tenga un responsable claro.
+
+a-Un ticket se puede asignar a un usuario con rol AGENTE.
+
+b-Asignarlo a un usuario inexistente o que no es AGENTE se rechaza.
+
+c-El equipo documentó quién puede asignar tickets (por ejemplo, si un agente puede tomar un ticket para sí mismo).
+
+15-Como empleado o agente, quiero añadir comentarios a un ticket, para comunicarme sin salir del sistema.
+
+a-Puedo comentar en un ticket existente; si el ticket no existe, recibo un 404.
+
+b-El autor y la fecha del comentario los registra el sistema automáticamente; si se envían en la petición, se ignoran.
+
+c-Un empleado solo puede comentar en sus propios tickets.
+
+16-Como usuario, quiero ver la conversación de un ticket en orden, para entender qué ha pasado con mi solicitud.
+
+a-Los comentarios se devuelven en orden cronológico.
+
+b-Cada comentario muestra quién lo escribió y cuándo, sin exponer datos sensibles.
+
+c-Un empleado no puede leer los comentarios de tickets que no son suyos.
+
+17-Como administrador, quiero ver métricas agrupadas de los tickets, para decidir dónde reforzar el soporte.
+
+a-Existe un endpoint de métricas (por ejemplo, GET /tasks/metrics) accesible solo para ADMIN y AGENTE; un empleado recibe un error de permisos.
+
+b-La respuesta incluye, como mínimo, el volumen de tickets por categoría y la cantidad de tickets según su estado.
+
+c-Las categorías o estados sin tickets aparecen con valor cero, en lugar de desaparecer.
+
+d-La agrupación la hace la base de datos o el ORM, no un ciclo en memoria.
+
+e-La forma de la respuesta está documentada en el README para que un frontend pueda graficarla.
+
+18-Como equipo de desarrollo, queremos un módulo de notificaciones reutilizable, para que cualquier módulo pueda avisar cuando ocurre un evento.
+
+a-El equipo eligió WebSockets (Socket.io) o correo electrónico (Nodemailer) y explicó el porqué en el README.
+
+b-El módulo de Notificaciones tiene su propio Module y Service, además del Controller o Gateway que corresponda.
+
+c-Los demás módulos lo usan mediante inyección de dependencias, sin copiar la lógica de envío.
+
+d-Si se usa correo, las credenciales están en variables de entorno.
+
+19-Como empleado, quiero enterarme cuando cambia el estado de mi ticket, para no tener que revisarlo a cada rato.
+
+a-Cambiar el estado de un ticket genera una notificación.
+
+b-La notificación la recibe quien corresponde (por ejemplo, el creador del ticket), no todos los usuarios.
+
+c-Si la notificación falla, el cambio de estado igual queda guardado.
+
+20-Como empleado o agente, quiero enterarme cuando alguien comenta en un ticket en el que participo, para responder a tiempo.
+
+a-Un comentario nuevo genera una notificación.
+
+b-La notificación la reciben las personas involucradas en el ticket (creador o agente asignado), no todos los usuarios.
+
+c-Si la notificación falla, el comentario igual queda guardado.
+
+21-Como consumidor de la API, quiero que todos los errores tengan la misma forma, para poder manejarlos sin adivinar.
+
+a-Todos los errores devuelven la misma estructura, definida por el equipo.
+
+b-Ningún error expone trazas internas ni detalles de la base de datos.
+
+c-Ningún endpoint devuelve contraseñas ni otros datos sensibles.
+
+22-Como evaluador, quiero una base de datos con datos de prueba ya cargados, para probar la API sin crear todo desde cero.
+
+a-Un seed crea usuarios de los tres roles, categorías y tickets en distintos estados con comentarios.
+
+b-El seed se ejecuta sin errores sobre una base de datos vacía.
+
+23-Como nuevo integrante del equipo, quiero un README completo, para levantar el proyecto sin pedir ayuda.
+
+a-El README explica cómo instalar, configurar y levantar el proyecto desde cero.
+
+b-Existe un .env.example con todas las variables necesarias.
+
+c-El README documenta la opción de notificaciones elegida y las decisiones de negocio del equipo.
+
+d-Alguien del equipo lo probó clonando el repositorio en una carpeta nueva.
+
+24-Como equipo de desarrollo, queremos sumar al menos una mejora no solicitada, para aportar valor más allá de lo pedido
+
+a-El equipo eligió una o dos mejoras (Swagger, paginación y filtros, Docker, filtro global de excepciones u otra).
+
+b-La mejora está terminada y funcionando.
+
+c-La mejora no rompe ninguna funcionalidad obligatoria.
+
+25-Como equipo de desarrollo, queremos presentar el flujo completo del sistema, para demostrar que funciona de punta a punta.
+
+a-Todo el trabajo está integrado en main antes de la hora de entrega.
+
+b-La demo muestra que un empleado reporta, un admin asigna, un agente atiende y comenta, llega la notificación y las métricas reflejan el cambio.
+
+c-El historial de Git muestra commits de todos los integrantes y Pull Requests revisados por otro miembro del equipo.
+
+d-Cualquier integrante puede explicar cualquier módulo, no solo el suyo.
+
+--- TABLERO TRELLO: ESTADO REAL DEL PROYECTO ---
+
+[ ] PRODUCTO BACKLOG
+
+[~] 01 - Git y colaboración
+[x] 01b - Repositorio compartido en GitHub.
+[~] 01c - main contiene el trabajo integrado.
+    Falta confirmar protección de rama y que nadie pueda subir cambios directamente.
+[x] 01e - Convención de ramas y commits documentada en el README.
+
+[x] 02 - Modelo relacional acordado
+[x] 02a - Diagrama Entidad-Relación implementado.
+[x] 02b - Relaciones entre usuarios, tickets, categorías y comentarios definidas.
+[x] 02c - Roles, estados y prioridades definidos como enums.
+[~] 02d - Migración presente.
+    Falta comprobar ejecución completa sobre una base PostgreSQL vacía.
+
+[x] 03 - Registro de empleado
+[x] 03a - Registro funcional.
+[x] 03b - Contraseña cifrada y excluida de respuestas.
+[x] 03c - Correo duplicado devuelve conflicto.
+[x] 03d - DTO y ValidationPipe rechazan datos inválidos.
+
+[x] 04 - Inicio de sesión
+[x] 04 - Credenciales correctas generan JWT.
+[x] 04a - Credenciales incorrectas no revelan qué dato falló.
+[x] 04b - JWT_SECRET se obtiene de variables de entorno.
+
+[x] 05 - Perfil propio
+[x] 05a - Perfil autenticado incluye el rol.
+[x] 05b - Sin token o token inválido se rechaza.
+[x] 05c - La respuesta no expone contraseña.
+
+[x] 06 - Restricción por roles
+[x] 06a - Guards leen el rol autenticado.
+[x] 06b - 401 sin autenticación y 403 sin permisos.
+[x] 06c - Roles centralizados mediante guards y decoradores.
+[x] 06d - Seed con usuarios ADMIN, AGENTE y EMPLEADO.
+
+[x] 07 - Listado de usuarios
+[x] 07 - Solo ADMIN y AGENTE pueden listar.
+[x] 07a - Filtrado por rol disponible.
+[x] 07b - La proyección no incluye contraseña.
+[~] 07c - Reglas documentadas y registro público limitado a EMPLEADO.
+    Falta un endpoint ADMIN específico para crear usuarios internos.
+
+[x] 08 - Consulta de categorías
+[x] 08a - Categorías protegidas por autenticación.
+[x] 08b - Categoría inexistente o archivada devuelve 404.
+[x] 08c - Seed contiene más de tres categorías.
+
+[x] 09 - Administración de categorías
+[x] 09a - Solo ADMIN y AGENTE administran categorías.
+[x] 09b - Nombre y slug únicos.
+[x] 09c - Categorías asociadas a tickets no pueden eliminarse.
+
+[x] 10 - Creación de tickets
+[x] 10a - Creador obtenido del token.
+[x] 10b - Estado inicial siempre ABIERTO.
+[x] 10c - Valida categoría activa y prioridad permitida.
+
+[x] 12 - Visualización de tickets
+[x] 12a - ADMIN y AGENTE ven todos los tickets.
+[x] 12b - ADMIN y AGENTE pueden consultar por ID.
+[x] 12c - Las consultas incluyen creador, categoría y agente asociado.
+
+[~] 13 - Cambio de estado
+[x] 13a - Estados permitidos implementados.
+[x] 13b - Transiciones controladas y cierre final documentado.
+[~] 13c - Rechazo implementado.
+    Falta ejecutar casos de todas las combinaciones y roles.
+
+[x] 14 - Asignación de tickets
+[x] 14a - Solo puede asignarse a usuario AGENTE activo.
+[x] 14b - Usuario inexistente, inactivo o no agente se rechaza.
+[x] 14c - AGENTE puede autoasignarse y administrador puede asignar.
+
+[x] 15 - Comentarios
+[x] 15a - Comentario validado sobre ticket existente.
+[x] 15b - Autor y fecha son registrados por el servidor.
+[x] 15c - Empleado limitado a tickets propios.
+
+[~] 16 - Conversación del ticket
+[x] 16a - Comentarios en orden cronológico.
+[~] 16b - Datos públicos devueltos sin contraseña.
+    Validar proyección completa contra datos reales.
+[x] 16c - Empleado no puede leer tickets ajenos.
+
+[~] 17 - Métricas
+[x] 17a - Endpoint protegido para ADMIN y AGENTE.
+[x] 17b - Incluye volumen por categoría y estado.
+[x] 17c - Categorías sin tickets aparecen con cero.
+[ ] 17d - Agrupación debe hacerse en base de datos/ORM, no en memoria.
+[~] 17e - Falta documentar el ejemplo exacto de respuesta para el frontend.
+
+[x] 18 - Módulo de notificaciones
+[x] 18a - Canal elegido: persistencia BD + correo SMTP opcional.
+[x] 18b - Module y Service independientes implementados.
+[x] 18c - Otros módulos usan NotificationsService por inyección.
+[x] 18d - Credenciales SMTP en variables de entorno.
+
+[x] 19 - Notificación por cambio de estado
+[x] 19a - Cambio de estado genera notificación.
+[x] 19b - Notificación dirigida al creador.
+[x] 19c - Fallo aislado: estado queda guardado.
+
+[~] 20 - Notificación por comentario
+[x] 20a - Comentario nuevo genera notificación.
+[~] 20b - Solo la contraparte principal recibe el aviso.
+    Falta ampliar a creador y agente asignado sin duplicar al autor.
+[x] 20c - Fallo aislado: comentario queda guardado.
+
+[x] 21 - Errores uniformes
+[x] 21a - Filtro global con estructura uniforme.
+[x] 21b - Respuesta oculta trazas y detalles internos.
+[x] 21c - Interceptor elimina contraseña y tokenVersion.
+
+[~] 22 - Base de datos de prueba
+[x] 22a - Seed de usuarios, categorías, tickets y comentarios.
+[~] 22b - Seed completo en código.
+    Falta ejecutarlo sobre PostgreSQL vacío en este entorno.
+
+[~] 23 - README completo
+[x] 23a - Instalación y arranque documentados.
+[x] 23b - .env.example disponible y corregido.
+[x] 23c - Notificaciones y decisiones documentadas.
+[ ] 23d - Falta verificar clonación limpia en carpeta nueva.
+
+[x] 24 - Mejoras no solicitadas
+[x] 24a - Swagger, filtros, paginación y exportación CSV.
+[x] 24b - Mejoras implementadas.
+[x] 24c - Compilan y pasan las pruebas actuales.
+
+[~] 25 - Presentación end-to-end
+[~] 25a - Código integrado en main.
+    Falta confirmar protección de main y demostración final.
+[ ] 25b - Falta grabar/demo completa el flujo empleado-agente-admin-notificación-métricas.
+[~] 25c - Existen PR y commits, pero falta verificar la revisión completa de todos.
+[ ] 25d - No puede verificarse que todos expliquen cualquier módulo.
+
+[ ] EN CURSO
+- Validar las rutas, la base real y el seed sobre PostgreSQL.
+- Convertir las métricas en agregaciones ORM/SQL.
+- Preparar demo end-to-end y evidencia de revisión de PR.
+
+[x] HECHO
+- Implementación principal de autenticación, usuarios, categorías y tickets.
+- Comentarios, notificaciones persistentes y métricas básicas.
+- Seed, Swagger, errores uniformes y sanitización.
+- Build y 15 pruebas unitarias aprobadas.
+
+puedes hacer un analisis del proyecto y mediante eso evaluar que es lo que y aesta concluido y que faltaria, si hay errores y que se puede hacer para solucionarlo: si es que son basicos puedes hacerlo si debe de modificar mas de 10 lineas dejala como esta.
+lo mas importante es saber cuales tareas estan hechas y cuales no lo estan en forma de check.

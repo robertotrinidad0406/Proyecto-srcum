@@ -219,6 +219,16 @@ El registro público siempre asigna `EMPLEADO` y rechaza el campo `role`. La cre
 | **Calificación CSAT** (`PATCH /tasks/:id/rate`) | Solo en tickets propios (`RESUELTO`/`CERRADO`) | No | No |
 | **Métricas y Exportación CSV** (`GET /tasks/metrics`) | No | Consulta de métricas | Métricas + Exportación CSV diaria |
 
+### Reglas concretas de estado, conversación y notificaciones
+
+- **AGENTE:** solo puede pasar `ABIERTO -> EN_PROCESO`, `EN_PROCESO -> RESUELTO` y `RESUELTO -> EN_PROCESO`.
+- **EMPLEADO:** desde `RESUELTO` puede confirmar `CERRADO` o solicitar revisión en `EN_PROCESO`.
+- **ADMIN:** puede ejecutar todas las transiciones válidas de la máquina de estados.
+- **CERRADO:** no permite reabrirse ni cambiar a otro estado.
+- Los comentarios devueltos por `GET /tasks/:id/comments` están ordenados por fecha y incluyen un objeto público `author` con `id`, `name` y `role`; nunca exponen `password` ni `tokenVersion`.
+- Las notas internas no se muestran a empleados y no generan avisos para usuarios externos.
+- Un comentario público notifica al creador y al agente asignado, excluyendo al autor del comentario y evitando duplicados.
+
 ### Máquina de Estados del Ticket (`TicketStatus`)
 
 ```text

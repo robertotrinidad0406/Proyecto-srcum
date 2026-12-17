@@ -22,6 +22,33 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   CERRADO: [],
 };
 
+export function canRoleChangeStatus(
+  role: 'ADMIN' | 'AGENTE' | 'EMPLEADO',
+  currentStatus: string,
+  nextStatus: string,
+): boolean {
+  if (role === 'ADMIN') {
+    return (ALLOWED_TRANSITIONS[currentStatus] ?? []).includes(nextStatus);
+  }
+
+  if (role === 'EMPLEADO') {
+    return (
+      currentStatus === 'RESUELTO' &&
+      (nextStatus === 'CERRADO' || nextStatus === 'EN_PROCESO')
+    );
+  }
+
+  if (role === 'AGENTE') {
+    return (
+      (currentStatus === 'ABIERTO' && nextStatus === 'EN_PROCESO') ||
+      (currentStatus === 'EN_PROCESO' && nextStatus === 'RESUELTO') ||
+      (currentStatus === 'RESUELTO' && nextStatus === 'EN_PROCESO')
+    );
+  }
+
+  return false;
+}
+
 @Injectable()
 export class TasksService {
   private readonly logger = new Logger(TasksService.name);
@@ -351,13 +378,10 @@ export class TasksService {
       );
     }
 
-    // review: EMPLEADO creador solo puede confirmar CERRADO o reabrir desde RESUELTO
-    if (actor.role === 'EMPLEADO') {
-      if (ticket.status !== 'RESUELTO' || !['CERRADO', 'EN_PROCESO'].includes(nextStatus)) {
-        throw new ForbiddenException(
-          'Como empleado solo puedes confirmar el cierre o solicitar revisión de un ticket RESUELTO.',
-        );
-      }
+    if (!canRoleChangeStatus(actor.role, ticket.status, nextStatus)) {
+      throw new ForbiddenException(
+        'Tu rol no tiene permiso para realizar esta transición de estado.',
+      );
     }
 
     const now = new Date();
@@ -432,9 +456,15 @@ export class TasksService {
     });
 
     if (!isInternal) {
-      const recipientId =
-        actor.id === ticket.creatorId ? ticket.assigneeId : ticket.creatorId;
-      if (recipientId) {
+      const recipientIds = new Set(
+        [ticket.creatorId, ticket.assigneeId].filter(
+          (recipientId): recipientId is string =>
+            typeof recipientId === 'string' && recipientId.length > 0,
+        ),
+      );
+      recipientIds.delete(actor.id);
+
+      for (const recipientId of recipientIds) {
         await this.notifyUserSafe({
           userId: recipientId,
           ticketId: id,
@@ -471,7 +501,41 @@ export class TasksService {
       query = query.where((f) => f.isInternal.eq(false));
     }
 
-    return query.orderBy((f) => f.createdAt.asc());
+    const comments = await this.toArray<{
+      id: string;
+      content: string;
+      isInternal: boolean;
+      authorId: string;
+      createdAt: Date;
+    }>(query.orderBy((f) => f.createdAt.asc()));
+
+    const authors = new Map<string, { id: string; name: string; role: string }>();
+    for (const comment of comments) {
+      if (authors.has(comment.authorId)) {
+        continue;
+      }
+
+      const author = await this.prisma.orm.public.User.select(
+        'id',
+        'name',
+        'role',
+      )
+        .where({ id: comment.authorId })
+        .first();
+
+      if (author) {
+        authors.set(comment.authorId, {
+          id: author.id,
+          name: author.name,
+          role: author.role,
+        });
+      }
+    }
+
+    return comments.map((comment) => ({
+      ...comment,
+      author: authors.get(comment.authorId) ?? null,
+    }));
   }
 
   // review: Valor agregado · Calificación CSAT (1-5) por el creador una vez RESUELTO o CERRADO
