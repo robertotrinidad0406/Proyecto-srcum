@@ -1,20 +1,27 @@
 // src/users/dto/list-users-query.dto.ts
 
+import { Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
-import type { AppRole } from '../../common/decorators/roles.decorator.js';
-
-export const USER_ROLES = [
-  'ADMIN',
-  'AGENTE',
-  'EMPLEADO',
-] as const satisfies readonly AppRole[];
+import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 
 export class ListUsersQueryDto {
-  @ApiPropertyOptional({ enum: USER_ROLES, description: 'Filtrar por rol.' })
+  @ApiPropertyOptional({
+    enum: ['ADMIN', 'AGENTE', 'EMPLEADO'],
+    description: 'Filtrar listado por rol',
+  })
   @IsOptional()
-  @IsIn(USER_ROLES, {
+  @IsIn(['ADMIN', 'AGENTE', 'EMPLEADO'], {
     message: 'El rol debe ser ADMIN, AGENTE o EMPLEADO.',
   })
-  role?: AppRole;
+  role?: 'ADMIN' | 'AGENTE' | 'EMPLEADO';
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    default: false,
+    description: 'Incluir usuarios desactivados (isActive = false)',
+  })
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsOptional()
+  @IsBoolean()
+  includeInactive?: boolean;
 }

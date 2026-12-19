@@ -3,8 +3,12 @@
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { randomUUID } from 'node:crypto';
 import {
-  BadRequestException,   ForbiddenException,   Injectable,   Logger,
-  NotFoundException,   StreamableFile,
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  StreamableFile,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -17,9 +21,9 @@ import type { UpdateTaskStatusDto } from './dto/update-task-status.dto.js';
 
 // review: Máquina de estados estricta (CERRADO es estado final y no puede reabrirse)
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
-  ABIERTO: ['EN_PROCESO'],   
+  ABIERTO: ['EN_PROCESO'],
   EN_PROCESO: ['RESUELTO'],
-  RESUELTO: ['CERRADO', 'EN_PROCESO'],  
+  RESUELTO: ['CERRADO', 'EN_PROCESO'],
   CERRADO: [],
 };
 
@@ -28,15 +32,16 @@ export class TasksService {
   private readonly logger = new Logger(TasksService.name);
 
   constructor(
-  private readonly prisma: PrismaService,
-  private readonly notificationsService: NotificationsService,
-) {}
-
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   // review: Registra cada evento crítico en ticket_histories para trazabilidad y reporte CSV
   private async logHistory(params: {
-    ticketId: string;     actorId: string;
-    action: string;     field?: string;
+    ticketId: string;
+    actorId: string;
+    action: string;
+    field?: string;
     oldValue?: string | null;
     newValue?: string | null;
     metadata?: Record<string, unknown>;
@@ -52,7 +57,6 @@ export class TasksService {
     });
   }
 
-  // review: US-19 · Persiste notificación en BD dentro de try/catch desacoplado para no abortar la operación principal
   // review: US-19 y US-20 · Delega la notificación al canal desacoplado (BD + SMTP)
   private async notifyUserSafe(params: {
     userId: string;
@@ -60,14 +64,12 @@ export class TasksService {
     type: 'TICKET_CREATED' | 'TICKET_ASSIGNED' | 'STATUS_CHANGED' | 'NEW_COMMENT';
     title: string;
     message: string;
-    }) {
-      await this.notificationsService.dispatch(params);
-    }
+  }) {
+    await this.notificationsService.dispatch(params);
+  }
 
   // review: Escapa celdas CSV que contengan punto y coma, comillas o saltos de línea
-  // const str = String(value ?? '');
   private escapeCsvCell(value: string | number | null | undefined): string {
-    
     const str = String(value ?? '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
@@ -77,7 +79,6 @@ export class TasksService {
     return str;
   }
 
-  // review: Convierte las filas CSV a Buffer Latin-1 (ISO-8859-1 / ANSI) con CRLF para Microsoft Excel en español
   // review: Genera Buffer CSV en UTF-8 con BOM (\uFEFF) para que Swagger UI y Excel en español lean tildes y eñes perfectamente
   private toLatin1CsvBuffer(rows: string[]): Buffer {
     return Buffer.from('\uFEFF' + rows.join('\r\n'), 'utf8');
@@ -155,84 +156,88 @@ export class TasksService {
     };
   }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  
-
- 
-  // review: US-11 y US-12 · Consulta detalle verificando propiedad (Ownership) para EMPLEADO
-  // review: US-11 y US-12 · EMPLEADO solo ve sus tickets; ADMIN y AGENTE ven todos con filtros y paginación
+  // review: US-11 y US-12 · EMPLEADO solo ve sus tickets; ADMIN y AGENTE ven todos con filtros y paginación SQL real
   async findAll(filters: FilterTasksDto, user: AuthenticatedUser) {
-    let query = this.prisma.orm.public.Ticket.select(
-      'id',
-      'code',
-      'title',
-      'status',
-      'priority',
-      'channel',
-      'contactInfo',
-      'creatorId',
-      'assigneeId',
-      'categoryId',
-      'firstResponseAt',
-      'resolvedAt',
-      'closedAt',
-      'rating',
-      'createdAt',
-      'updatedAt',
-    ).where((f) => f.deletedAt.isNull());
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 10;
+    const offset = (page - 1) * limit;
 
-    if (user.role === 'EMPLEADO') {
-      query = query.where((f) => f.creatorId.eq(user.id));
-    } else if (filters.assigneeId) {
-      query = query.where((f) => f.assigneeId.eq(filters.assigneeId!));
+    const conditions: string[] = ['"deletedAt" IS NULL'];
+    const params: unknown[] = [];
+
+    switch (user.role) {
+      case 'EMPLEADO':
+        params.push(user.id);
+        conditions.push(`"creatorId" = $${params.length}`);
+        break;
+      case 'ADMIN':
+      case 'AGENTE':
+        if (filters.assigneeId) {
+          params.push(filters.assigneeId);
+          conditions.push(`"assigneeId" = $${params.length}`);
+        }
+        break;
     }
 
     if (filters.status) {
-      query = query.where((f) => f.status.eq(filters.status!));
+      params.push(filters.status);
+      conditions.push(`status = $${params.length}`);
     }
     if (filters.priority) {
-      query = query.where((f) => f.priority.eq(filters.priority!));
+      params.push(filters.priority);
+      conditions.push(`priority = $${params.length}`);
     }
     if (filters.categoryId) {
-      query = query.where((f) => f.categoryId.eq(filters.categoryId!));
+      params.push(filters.categoryId);
+      conditions.push(`"categoryId" = $${params.length}`);
     }
 
-    const allFiltered = await query.orderBy((f) => f.createdAt.desc()).all();
+    const whereClause = conditions.join(' AND ');
 
-    const page = filters.page ?? 1;
-    const limit = filters.limit ?? 10;
-    const total = allFiltered.length;
-    const totalPages = Math.max(1, Math.ceil(total / limit));
-    const offset = (page - 1) * limit;
-    const data = allFiltered.slice(offset, offset + limit);
+    const { Client } = await import('pg');
+    const databaseUrl = process.env['DATABASE_URL']!;
+    const isSupabase = databaseUrl.includes('supabase.com');
+    const pgClient = new Client({
+      connectionString: databaseUrl,
+      ...(isSupabase ? { ssl: { rejectUnauthorized: false } } : {}),
+    });
+    await pgClient.connect();
 
-    return {
-      data,
-      meta: {
-        total,
-        page,
-        limit,
-        totalPages,
-      },
-    };
+    try {
+      const countSql = `SELECT COUNT(*)::int AS total FROM tickets WHERE ${whereClause}`;
+      const dataParams = [...params, limit, offset];
+      const dataSql = `
+        SELECT
+          id, code, title, status, priority, channel, "contactInfo",
+          "creatorId", "assigneeId", "categoryId", "firstResponseAt",
+          "resolvedAt", "closedAt", rating, "createdAt", "updatedAt"
+        FROM tickets
+        WHERE ${whereClause}
+        ORDER BY "createdAt" DESC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+      `;
+
+      const [countRes, dataRes] = await Promise.all([
+        pgClient.query<{ total: number }>(countSql, params),
+        pgClient.query(dataSql, dataParams),
+      ]);
+
+      const total = Number(countRes.rows[0]?.total ?? 0);
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+
+      return {
+        data: dataRes.rows,
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages,
+        },
+      };
+    } finally {
+      await pgClient.end();
+    }
   }
-
 
   // review: US-11 y US-12 · Consulta detalle verificando propiedad (Ownership) para EMPLEADO
   async findOne(id: string, user: AuthenticatedUser) {
@@ -277,13 +282,25 @@ export class TasksService {
     };
   }
 
-
   // review: US-14 · Asignar ticket exclusivamente a un usuario activo con rol AGENTE
   async assign(id: string, dto: AssignTaskDto, actor: AuthenticatedUser) {
     const ticket = await this.findOne(id, actor);
 
     if (ticket.status === 'CERRADO') {
       throw new BadRequestException('No se puede reasignar un ticket que ya está CERRADO.');
+    }
+
+    if (actor.role === 'AGENTE') {
+      if (ticket.assigneeId !== null) {
+        throw new ForbiddenException(
+          'Este ticket ya tiene un agente asignado. Solo un ADMIN puede reasignarlo.',
+        );
+      }
+      if (dto.assigneeId !== actor.id) {
+        throw new ForbiddenException(
+          'Como agente solo puedes autoasignarte tickets sin asignar.',
+        );
+      }
     }
 
     const agent = await this.prisma.orm.public.User.select(
@@ -304,7 +321,6 @@ export class TasksService {
       throw new BadRequestException('Solo se puede asignar tickets a usuarios con rol AGENTE.');
     }
 
-    const now = new Date();
     const shouldMoveToInProgress = ticket.status === 'ABIERTO';
 
     const updated = await this.prisma.orm.public.Ticket.select(
@@ -319,7 +335,6 @@ export class TasksService {
       .update({
         assigneeId: agent.id,
         ...(shouldMoveToInProgress ? { status: 'EN_PROCESO' } : {}),
-        ...(ticket.firstResponseAt === null ? { firstResponseAt: now } : {}),
       });
 
     await this.logHistory({
@@ -362,6 +377,12 @@ export class TasksService {
       );
     }
 
+    if (actor.role === 'AGENTE' && ticket.assigneeId !== actor.id) {
+      throw new ForbiddenException(
+        'Solo el agente asignado a este ticket o un ADMIN puede cambiar su estado.',
+      );
+    }
+
     // review: EMPLEADO creador solo puede confirmar CERRADO o reabrir desde RESUELTO
     if (actor.role === 'EMPLEADO') {
       if (ticket.status !== 'RESUELTO' || !['CERRADO', 'EN_PROCESO'].includes(nextStatus)) {
@@ -384,9 +405,6 @@ export class TasksService {
       .where({ id })
       .update({
         status: nextStatus,
-        ...(nextStatus === 'EN_PROCESO' && ticket.firstResponseAt === null
-          ? { firstResponseAt: now }
-          : {}),
         ...(nextStatus === 'RESUELTO' ? { resolvedAt: now } : {}),
         ...(nextStatus === 'CERRADO' ? { closedAt: now } : {}),
       });
@@ -418,7 +436,7 @@ export class TasksService {
     };
   }
 
-  // review: US-15 · Agregar comentario cronológico (bloqueado si está CERRADO)
+  // review: US-15 · Agregar comentario cronológico (bloqueado si está CERRADO) y registrar SLA firstResponseAt
   async addComment(id: string, dto: CreateCommentDto, actor: AuthenticatedUser) {
     const ticket = await this.findOne(id, actor);
 
@@ -441,6 +459,16 @@ export class TasksService {
       ticketId: id,
       authorId: actor.id,
     });
+
+    if (
+      !isInternal &&
+      actor.role !== 'EMPLEADO' &&
+      ticket.firstResponseAt === null
+    ) {
+      await this.prisma.orm.public.Ticket.where({ id }).update({
+        firstResponseAt: new Date(),
+      });
+    }
 
     if (!isInternal) {
       const recipientId =
@@ -482,7 +510,7 @@ export class TasksService {
       query = query.where((f) => f.isInternal.eq(false));
     }
 
-    return query.orderBy((f) => f.createdAt.asc());
+    return query.orderBy((f) => f.createdAt.asc()).all();
   }
 
   // review: Valor agregado · Calificación CSAT (1-5) por el creador una vez RESUELTO o CERRADO
@@ -556,9 +584,6 @@ export class TasksService {
     };
   }
 
-
-
-
   // review: US-17 · Métricas agregadas del Help Desk resueltas por PostgreSQL (GROUP BY, incluye categorías con 0 tickets)
   async getMetrics() {
     const categories = await this.prisma.orm.public.Category.select(
@@ -572,7 +597,13 @@ export class TasksService {
       .all();
 
     const { Client } = await import('pg');
-    const pgClient = new Client({ connectionString: process.env['DATABASE_URL'] });
+
+    const databaseUrl = process.env['DATABASE_URL']!;
+    const isSupabase = databaseUrl.includes('supabase.com');
+    const pgClient = new Client({
+      connectionString: databaseUrl,
+      ...(isSupabase ? { ssl: { rejectUnauthorized: false } } : {}),
+    });
     await pgClient.connect();
 
     let statusRows: Array<{ status: string; total: number }> = [];
@@ -604,6 +635,29 @@ export class TasksService {
         }>(
           `SELECT
             COUNT(*)::int AS total_tickets,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
             COALESCE(ROUND((AVG(EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")) / 3600))::numeric, 2), 0)::float AS avg_resolution_hours,
             COALESCE(ROUND(AVG(rating)::numeric, 2), 0)::float AS average_rating,
             COUNT(rating)::int AS rated_tickets_count
@@ -664,8 +718,6 @@ export class TasksService {
       ratedTicketsCount: Number(summaryRow.rated_tickets_count),
     };
   }
-
-
 
   // review: Valor agregado · Exportación CSV diaria de productividad del personal en Latin-1 para Excel
   async exportProductivityCsv(): Promise<StreamableFile> {

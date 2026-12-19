@@ -8,6 +8,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
@@ -51,10 +52,10 @@ export class CategoriesController {
   @ApiOperation({
     summary: '[AUTENTICADO] Obtener detalle de una categoría por ID',
   })
-  @ApiParam({ name: 'id', description: 'ID de la categoría' })
+  @ApiParam({ name: 'id', description: 'UUID de la categoría' })
   @ApiResponse({ status: 200, description: 'Categoría encontrada.' })
   @ApiResponse({ status: 404, description: 'Categoría no encontrada.' })
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.categoriesService.findOne(id);
   }
 
@@ -83,7 +84,7 @@ export class CategoriesController {
   @ApiOperation({
     summary: '[ADMIN] Actualizar una categoría',
   })
-  @ApiParam({ name: 'id', description: 'ID de la categoría' })
+  @ApiParam({ name: 'id', description: 'UUID de la categoría' })
   @ApiResponse({
     status: 200,
     description: 'Categoría actualizada correctamente.',
@@ -93,7 +94,10 @@ export class CategoriesController {
     description: 'Prohibido: solo un ADMIN puede gestionar categorías.',
   })
   @ApiResponse({ status: 404, description: 'Categoría no encontrada.' })
-  update(@Param('id') id: string, @Body() input: UpdateCategoryDto) {
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateCategoryDto,
+  ) {
     return this.categoriesService.update(id, input);
   }
 
@@ -105,7 +109,7 @@ export class CategoriesController {
     description:
       'Realiza una baja lógica (isActive=false, deletedAt=now) para preservar la integridad histórica de los tickets asociados.',
   })
-  @ApiParam({ name: 'id', description: 'ID de la categoría' })
+  @ApiParam({ name: 'id', description: 'UUID de la categoría' })
   @ApiResponse({
     status: 200,
     description: 'Categoría desactivada correctamente.',
@@ -115,7 +119,10 @@ export class CategoriesController {
     description: 'Prohibido: solo un ADMIN puede gestionar categorías.',
   })
   @ApiResponse({ status: 404, description: 'Categoría no encontrada.' })
-  remove(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     return this.categoriesService.remove(id, user.id);
   }
 }

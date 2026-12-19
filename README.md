@@ -17,7 +17,7 @@ API REST escalable desarrollada con **NestJS 12**, **Prisma ORM 8** y **PostgreS
 ## Stack Tecnológico
 
 * **Runtime & Framework:** Node.js 24 · NestJS 12 · TypeScript
-* **Base de Datos & ORM:** PostgreSQL 15+ · Prisma ORM 8 (`@prisma/orm-postgres`)
+* **Base de Datos & ORM:** PostgreSQL 15+ (compatible con Supabase Pooler) · Prisma ORM 8 (`@prisma/orm-postgres`)
 * **Seguridad & Validación:** JWT (`@nestjs/jwt`) · `bcryptjs` · `class-validator`
 * **Observabilidad & Docs:** Swagger OpenAPI (`/api/docs`) con bóveda multi-sesión JWT y filtro dinámico por rol
 * **Calidad Global:** `ValidationPipe`, `AllExceptionsFilter` (respuestas de error uniformes) y `SanitizeResponseInterceptor` (exclusión automática de `password` y `tokenVersion`)
@@ -148,6 +148,7 @@ erDiagram
    ```bash
    cp .env.example .env
    ```
+   > **Nota para Supabase:** Si conectas a una base de datos compartida en Supabase (Session Pooler puerto `5432`), agrega `?sslmode=no-verify` al final de `DATABASE_URL`. Si las tablas ya existen en la nube, omite `db init` y `seed.ts` en el paso 3.
 
 3. **Emitir el contrato de Prisma 8, crear tablas y ejecutar el Seed:**
    ```bash
@@ -185,7 +186,7 @@ El script `src/prisma/seed.ts` limpia y reinicia las secuencias (`RESTART IDENTI
 
 ---
 
-## Registro de cuenta
+## Registro y Administración de Cuentas
 
 Para registrar un empleado, envía `POST /api/auth/register` con `name`, `ecorreo` y `password`; `phone` es opcional. La contraseña debe tener al menos 8 caracteres. Las cuentas nuevas reciben el rol `EMPLEADO` definido en el schema.
 
@@ -200,9 +201,9 @@ Para registrar un empleado, envía `POST /api/auth/register` con `name`, `ecorre
 
 La respuesta confirma la creación y contiene los datos públicos de la cuenta; nunca incluye la contraseña. Si el correo ya está registrado o los datos no son válidos, la API responde con un error en español.
 
-Para iniciar sesión, envía `POST /api/auth/login` con `ecorreo` y `password`; la respuesta incluye un JWT de acceso (`access_token`). El listado se consulta con `GET /api/users` y acepta el filtro opcional `role`, por ejemplo `GET /api/users?role=AGENTE`. Solo los roles `ADMIN` y `AGENTE` pueden acceder al listado.
+Para iniciar sesión, envía `POST /api/auth/login` con `ecorreo` y `password`; la respuesta incluye un JWT de acceso (`access_token`). El listado de usuarios activos se consulta con `GET /api/users` y acepta los filtros opcionales `role` (por ejemplo `GET /api/users?role=AGENTE`) e `includeInactive=true`. Solo los roles `ADMIN` y `AGENTE` pueden acceder al listado.
 
-El registro público siempre asigna `EMPLEADO` y rechaza el campo `role`. La creación de cuentas con roles internos (`ADMIN` o `AGENTE`) es responsabilidad exclusiva de un `ADMIN`; un empleado no puede asignarse esos roles.
+El registro público siempre asigna `EMPLEADO` y rechaza el campo `role`. La creación de cuentas con roles internos (`POST /api/users` con rol `ADMIN` o `AGENTE`) y la modificación de roles (`PATCH /api/users/:id/role`) son responsabilidad exclusiva de un `ADMIN`.
 
 ---
 
@@ -212,13 +213,13 @@ El registro público siempre asigna `EMPLEADO` y rechaza el campo `role`. La cre
 
 | Recurso / Acción | `EMPLEADO` | `AGENTE` | `ADMIN` |
 | :--- | :---: | :---: | :---: |
-| **Usuarios y Roles** (`GET /users`, perfil) | Solo su perfil; no puede listar | Puede listar usuarios y consultar su perfil | Puede listar usuarios y consultar su perfil |
+| **Usuarios y Roles** (`GET/POST /users`, `PATCH /users/:id/role`) | Solo su perfil (`GET /auth/profile`) | Listar usuarios activos y consultar su perfil | Listar usuarios, crear cuentas internas (`ADMIN`/`AGENTE`) y cambiar roles |
 | **Catálogo de Categorías** (`GET /categories`) | Lectura (activas) | Lectura (activas) | CRUD completo + Soft Delete |
 | **Crear Ticket** (`POST /tasks`) | Sí (`creatorId` = JWT) | Sí | Sí |
-| **Listar / Ver Tickets** (`GET /tasks`, `GET /tasks/:id`) | Solo tickets propios | Todos los tickets | Todos los tickets |
-| **Asignar Agente** (`PATCH /tasks/:id/assign`) | No | Autoasignarse / reasignar | Asignar a cualquier `AGENTE` |
-| **Cambiar Estado** (`PATCH /tasks/:id/status`) | Confirmar `CERRADO` o reabrir desde `RESUELTO` | `EN_PROCESO` -> `RESUELTO` | Todas las transiciones válidas |
-| **Comentarios** (`POST/GET /tasks/:id/comments`) | Solo en tickets propios (públicos) | Todos + notas internas (`isInternal`) | Todos + notas internas |
+| **Listar / Ver Tickets** (`GET /tasks`, `GET /tasks/:id`) | Solo tickets propios | Todos los tickets (paginación SQL) | Todos los tickets (paginación SQL) |
+| **Asignar Agente** (`PATCH /tasks/:id/assign`) | No | Solo autoasignarse tickets sin asignar | Asignar o reasignar a cualquier `AGENTE` activo |
+| **Cambiar Estado** (`PATCH /tasks/:id/status`) | Confirmar `CERRADO` o reabrir desde `RESUELTO` | Solo tickets asignados a él (`EN_PROCESO` -> `RESUELTO`) | Todas las transiciones válidas |
+| **Comentarios** (`POST/GET /tasks/:id/comments`) | Solo en tickets propios (públicos) | Todos + notas internas (`isInternal`) | Todos + notas internas (`isInternal`) |
 | **Calificación CSAT** (`PATCH /tasks/:id/rate`) | Solo en tickets propios (`RESUELTO`/`CERRADO`) | No | No |
 | **Métricas y Exportación CSV** (`GET /tasks/metrics`) | No | Consulta de métricas y exportación CSV | Consulta de métricas y exportación CSV |
 
@@ -228,7 +229,6 @@ El registro público siempre asigna `EMPLEADO` y rechaza el campo `role`. La cre
 ABIERTO ──► EN_PROCESO ──► RESUELTO ──► CERRADO (Estado final, no reabrible)
                 ▲             │
                 └─────────────┘ (Reapertura controlada si persiste la incidencia)
-
 ```
 
 ### Flujograma del Negocio de Atención y Ciclo de Vida (`TicketStatus`)
@@ -253,7 +253,7 @@ flowchart TD
     M --> N[Encuesta CSAT 1-5 estrellas<br/>PATCH /api/tasks/:id/rate]
     N --> O([Fin: Alimenta Métricas SQL<br/>y Reporte CSV de Productividad])
 ```
-```
+
 ---
 
 ## Canal de Notificaciones Elegido (US-18)
@@ -261,7 +261,6 @@ flowchart TD
 Para los avisos automáticos de asignación, cambio de estado (**US-19**) y nuevos comentarios (**US-20**), el equipo eligió la combinación de **Bandeja Persistente en PostgreSQL + Correo Electrónico vía Nodemailer (SMTP)**:
 
 * **Motivo de elección:** Permite entrega asíncrona por correo electrónico sin exigir que el empleado tenga una sesión WebSocket abierta en tiempo real, complementada con persistencia en la tabla `notifications` (`GET /api/notifications`, `GET /api/notifications/unread-count`, `PATCH /api/notifications/:id/read`).
-
 * **Desacoplamiento y resiliencia:** `NotificationsService` reside en su propio módulo global (`src/notifications/`) inyectado por dependencias en `TasksService` y ejecuta el envío SMTP dentro de bloques `try/catch`; si las credenciales SMTP no están configuradas o el servidor de correo tarda, la operación principal del ticket nunca falla ni se revierte.
 
 ---

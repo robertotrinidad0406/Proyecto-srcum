@@ -67,13 +67,38 @@ function createPrismaMock(users: TestUser[]) {
         },
         
         async all() {
-          const role = filters
-            .map((filter) => getStringField(filter, 'role'))
-            .find((value) => value !== undefined);
+          let role: string | undefined;
+          let onlyActive = false;
+
+          for (const filter of filters) {
+            if (typeof filter === 'function') {
+              const proxy = {
+                role: {
+                  eq: (val: string) => {
+                    role = val;
+                  },
+                },
+                isActive: {
+                  eq: (val: boolean) => {
+                    onlyActive = val;
+                  },
+                },
+                deletedAt: {
+                  isNull: () => {},
+                },
+              };
+              (filter as (f: unknown) => void)(proxy);
+            } else {
+              role = role ?? getStringField(filter, 'role');
+            }
+          }
+
           return users
             .filter(
               (user) =>
-                user.deletedAt === null && (!role || user.role === role),
+                user.deletedAt === null &&
+                (!onlyActive || user.isActive) &&
+                (!role || user.role === role),
             )
             .map((user) =>
               Object.fromEntries(
@@ -81,6 +106,7 @@ function createPrismaMock(users: TestUser[]) {
               ),
             );
         },
+
         async *[Symbol.asyncIterator]() {
           const items = await query.all();
           for (const item of items) {

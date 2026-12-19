@@ -38,7 +38,17 @@ async function main() {
   console.log('Iniciando seed completo de Help Desk (26 tickets variados)...');
 
   // review: 1. Reinicia tablas transaccionales y devuelve la secuencia ticket_number a 1
-  const pgClient = new Client({ connectionString: process.env['DATABASE_URL'] });
+
+  // const pgClient = new Client({ 
+  //  connectionString: process.env['DATABASE_URL'] });
+
+  const databaseUrl = process.env['DATABASE_URL']!;
+  const isSupabase = databaseUrl.includes('supabase.com');
+  const pgClient = new Client({
+    connectionString: databaseUrl,
+    ...(isSupabase ? { ssl: { rejectUnauthorized: false } } : {}),
+  });
+
   await pgClient.connect();
   await pgClient.query(
     'TRUNCATE TABLE "notifications", "ticket_histories", "comments", "tickets" RESTART IDENTITY CASCADE;',

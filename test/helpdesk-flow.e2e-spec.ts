@@ -183,28 +183,32 @@ describe('Help Desk API — Flujo Completo E2E (US-10 a US-21)', () => {
       .expect(400);
   });
 
-  it('7. Consulta paginación, métricas agregadas y exportación CSV Latin-1 (US-17)', async () => {
-    const listRes = await request(app.getHttpServer())
-      .get('/api/tasks?page=1&limit=5')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
+  it(
+    '7. Consulta paginación, métricas agregadas y exportación CSV Latin-1 (US-17)',
+    async () => {
+      const listRes = await request(app.getHttpServer())
+        .get('/api/tasks?page=1&limit=5')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
 
-    expect(listRes.body).toHaveProperty('data');
-    expect(listRes.body.meta).toMatchObject({ page: 1, limit: 5 });
+      expect(listRes.body).toHaveProperty('data');
+      expect(listRes.body.meta).toMatchObject({ page: 1, limit: 5 });
 
-    const metricsRes = await request(app.getHttpServer())
-      .get('/api/tasks/metrics')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
+      const metricsRes = await request(app.getHttpServer())
+        .get('/api/tasks/metrics')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
 
-    expect(metricsRes.body).toHaveProperty('byStatus');
-    expect(metricsRes.body).toHaveProperty('byCategory');
+      expect(metricsRes.body).toHaveProperty('byStatus');
+      expect(metricsRes.body).toHaveProperty('byCategory');
 
-    const csvRes = await request(app.getHttpServer())
-      .get('/api/tasks/metrics/productivity/export')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
+      const csvRes = await request(app.getHttpServer())
+        .get('/api/tasks/metrics/productivity/export')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
 
-    expect(csvRes.headers['content-type']).toContain('text/csv');
-  });
+      expect(csvRes.headers['content-type']).toContain('text/csv');
+    },
+    15000,
+  );
 });

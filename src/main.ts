@@ -28,8 +28,15 @@ async function bootstrap() {
   // review: Prefijo global de API (/api) y CORS listo para Swagger y futuro Frontend
   const apiPrefix = process.env.API_PREFIX ?? 'api';
   app.setGlobalPrefix(apiPrefix);
+
+  const rawCors = process.env.CORS_ORIGIN;
+  const corsOrigin =
+    !rawCors || rawCors === '*'
+      ? '*'
+      : rawCors.split(',').map((origin) => origin.trim());
+
   app.enableCors({
-    origin: process.env.CORS_ORIGIN ?? '*',
+    origin: corsOrigin,
     credentials: true,
   });
 

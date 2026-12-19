@@ -1,5 +1,17 @@
+// src/categories/dto/create-category.dto.ts
+// validación de color hexadecimal (#RRGGBB) en CreateCategoryDto 
+// (lo cual también se hereda automáticamente en UpdateCategoryDto 
+// si usa PartialType(CreateCategoryDto)) y el 
+// ParseUUIDPipe en los endpoints :id de CategoriesController
+
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateCategoryDto {
   @ApiProperty({ example: 'Hardware' })
@@ -20,5 +32,8 @@ export class CreateCategoryDto {
   @IsOptional()
   @IsString()
   @MaxLength(20)
+  @Matches(/^#[0-9A-Fa-f]{6}$/, {
+    message: 'El color debe ser un código hexadecimal válido (ej. #3B82F6).',
+  })
   color?: string;
 }
